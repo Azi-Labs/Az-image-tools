@@ -30,6 +30,7 @@ import {
   copyImageToClipboard,
   createDownload,
   formatSize,
+  isSupportedType,
 } from "@/functions";
 
 const copy = {
@@ -57,6 +58,8 @@ const copy = {
   start: "开始抠图",
   cancelled: "已停止。原图还在，可以直接重来。",
   failed: "处理失败了，换张图或重试一次",
+  decodeFailed:
+    "这张图浏览器打不开（比如 iPhone 的 HEIC），先去压缩页转成 JPG/PNG 再来",
   modelFailed: "模型下载失败，检查下网络再重试",
   gpu: "WebGPU 加速",
   cpu: "CPU 模式",
@@ -206,9 +209,16 @@ const Matting = observer(() => {
       if (previous) URL.revokeObjectURL(previous.url);
       return null;
     });
-    const picture = await describe(file);
-    setSource(picture);
-    process(picture, modelKey);
+    // 解不开的图要当场说清楚：以前这里的异常没人接，界面一动不动，
+    // 只有控制台里有条未处理拒绝，用户只会以为网站坏了
+    try {
+      const picture = await describe(file);
+      setSource(picture);
+      process(picture, modelKey);
+    } catch (error) {
+      console.error("[Az-im] decode failed:", error);
+      setStatus({ kind: "error", message: copy.decodeFailed });
+    }
   };
 
   const changeModel = (key: MattingModelKey) => {
@@ -219,9 +229,7 @@ const Matting = observer(() => {
   };
 
   const pickFile = (files?: FileList | null) => {
-    const file = Array.from(files ?? []).find((item) =>
-      item.type.startsWith("image/"),
-    );
+    const file = Array.from(files ?? []).find((item) => isSupportedType(item));
     if (file && !busy) start(file);
   };
 
@@ -234,7 +242,7 @@ const Matting = observer(() => {
     const handlePaste = (event: ClipboardEvent) => {
       if (busy) return;
       const file = Array.from(event.clipboardData?.files ?? []).find((item) =>
-        item.type.startsWith("image/"),
+        isSupportedType(item),
       );
       if (file) {
         event.preventDefault();

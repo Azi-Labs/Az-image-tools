@@ -31,6 +31,7 @@ import {
   copyImageToClipboard,
   createDownload,
   formatSize,
+  isSupportedType,
   shrinkImage,
 } from "@/functions";
 
@@ -61,6 +62,8 @@ const copy = {
   cancelled: "已停止。原图还在，可以直接重来。",
   start: "开始放大",
   failed: "处理失败了，换张图或重试一次",
+  decodeFailed:
+    "这张图浏览器打不开（比如 iPhone 的 HEIC），先去压缩页转成 JPG/PNG 再来",
   modelFailed: "模型下载失败，检查下网络再重试",
   tooLarge: `图片长边超过 ${MAX_UPSCALE_EDGE}px，可以先缩小再放大`,
   shrinkAndRetry: `缩小到 ${MAX_UPSCALE_EDGE}px 再放大`,
@@ -201,9 +204,15 @@ const Upscale = observer(() => {
       if (previous) URL.revokeObjectURL(previous.url);
       return null;
     });
-    const picture = await describe(file);
-    setSource(picture);
-    process(picture, scale);
+    // 解不开的图要当场说清楚，别让异常悄悄掉进控制台
+    try {
+      const picture = await describe(file);
+      setSource(picture);
+      process(picture, scale);
+    } catch (error) {
+      console.error("[Az-im] decode failed:", error);
+      setStatus({ kind: "error", message: copy.decodeFailed, canShrink: false });
+    }
   };
 
   const changeScale = (factor: 2 | 4) => {
@@ -223,9 +232,7 @@ const Upscale = observer(() => {
   };
 
   const pickFile = (files?: FileList | null) => {
-    const file = Array.from(files ?? []).find((item) =>
-      item.type.startsWith("image/"),
-    );
+    const file = Array.from(files ?? []).find((item) => isSupportedType(item));
     if (file && !busy) start(file);
   };
 
@@ -238,7 +245,7 @@ const Upscale = observer(() => {
     const handlePaste = (event: ClipboardEvent) => {
       if (busy) return;
       const file = Array.from(event.clipboardData?.files ?? []).find((item) =>
-        item.type.startsWith("image/"),
+        isSupportedType(item),
       );
       if (file) {
         event.preventDefault();

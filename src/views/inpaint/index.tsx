@@ -15,7 +15,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { inpaintImage } from "@/engines/inpaint";
 import { useImageDrop } from "@/hooks";
-import { createDownload } from "@/functions";
+import { createDownload, isSupportedType } from "@/functions";
 
 const copy = {
   eyebrow: "本地算法 · 图片不出浏览器",
@@ -36,6 +36,8 @@ const copy = {
   again: "换一张",
   retry: "重试",
   failed: "修复失败了，可以撤销涂抹换个范围再试",
+  decodeFailed:
+    "这张图浏览器打不开（比如 iPhone 的 HEIC），先去压缩页转成 JPG/PNG 再来",
   repaired: (times: number) => `已修复 ${times} 次`,
   strokeHint: "涂抹后「移除」才会亮起",
 };
@@ -56,6 +58,8 @@ const Inpaint = observer(() => {
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState("");
   const [error, setError] = useState(false);
+  /** 图片没能加载进来（解码失败），和「修复失败」分开显示 */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [brush, setBrush] = useState(26);
   const [strokeCount, setStrokeCount] = useState(0);
   const [repairCount, setRepairCount] = useState(0);
@@ -74,6 +78,7 @@ const Inpaint = observer(() => {
     setMode("idle");
     setBusy(false);
     setError(false);
+    setLoadError(null);
     setStrokeCount(0);
     setRepairCount(0);
     setSize(null);
@@ -100,7 +105,16 @@ const Inpaint = observer(() => {
   };
 
   const loadImage = async (file: Blob) => {
-    const bitmap = await createImageBitmap(file);
+    // 解不开的图要当场说清楚：异常掉进控制台的话，界面看上去就是没反应
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch (err) {
+      console.error("[Az-im] decode failed:", err);
+      setLoadError(copy.decodeFailed);
+      return;
+    }
+    setLoadError(null);
     let { width, height } = bitmap;
     const longEdge = Math.max(width, height);
     if (longEdge > MAX_EDGE) {
@@ -133,9 +147,7 @@ const Inpaint = observer(() => {
   };
 
   const pickFile = (files?: FileList | null) => {
-    const file = Array.from(files ?? []).find((item) =>
-      item.type.startsWith("image/"),
-    );
+    const file = Array.from(files ?? []).find((item) => isSupportedType(item));
     if (file && !busy) loadImage(file);
   };
 
@@ -146,7 +158,7 @@ const Inpaint = observer(() => {
     const handlePaste = (event: ClipboardEvent) => {
       if (busy) return;
       const file = Array.from(event.clipboardData?.files ?? []).find((item) =>
-        item.type.startsWith("image/"),
+        isSupportedType(item),
       );
       if (file) {
         event.preventDefault();
@@ -394,6 +406,8 @@ const Inpaint = observer(() => {
                 </div>
               </div>
             )}
+
+            {loadError && <p className={style.stageError}>{loadError}</p>}
 
             <input
               ref={fileInput}

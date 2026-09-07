@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getFilesFromDataTransfer } from "@/functions";
+import { getFilesFromDataTransfer, isSupportedType } from "@/functions";
 
 /**
  * 整页接收拖入的图片。
@@ -29,13 +29,16 @@ export function useImageDrop(
     // dragenter/dragleave 在子元素之间穿梭时会成对乱飞，用计数器才稳
     let depth = 0;
 
+    const hasFiles = (event: DragEvent) =>
+      Boolean(event.dataTransfer?.types.includes("Files"));
+
     const onDragEnter = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (!hasFiles(event)) return;
       depth += 1;
       setDragging(true);
     };
     const onDragOver = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (!hasFiles(event)) return;
       // 不拦下来的话浏览器会直接打开这张图
       event.preventDefault();
     };
@@ -46,12 +49,15 @@ export function useImageDrop(
     const onDrop = (event: DragEvent) => {
       depth = 0;
       setDragging(false);
-      const file = Array.from(event.dataTransfer?.files ?? []).find((item) =>
-        item.type.startsWith("image/"),
-      );
-      if (!file) return;
+      if (!hasFiles(event)) return;
+      // 先拦，再挑。挑不出能用的就当无事发生——但绝不能把 drop 交回给
+      // 浏览器：那样它会导航到这个文件，页面上没保存的结果全丢了
       event.preventDefault();
-      handler.current(file);
+      // 认扩展名而不只是 MIME：不少环境给 .heic/.avif 的 type 是空的
+      const file = Array.from(event.dataTransfer?.files ?? []).find((item) =>
+        isSupportedType(item),
+      );
+      if (file) handler.current(file);
     };
 
     window.addEventListener("dragenter", onDragEnter);
