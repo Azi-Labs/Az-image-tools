@@ -25,6 +25,15 @@ npm run lint         # ESLint（flat config，见 eslint.config.mjs）
 npm run build:pages  # 静态导出到 out/，用于 GitHub Pages 等静态托管
 ```
 
+## 附带的命令行工具
+
+`npm run compress:png -- <目录>`：批量压缩磁盘上的 PNG，用的是和压缩页
+同一条流水线（imagequant 量化 → oxipng 优化），参数也直接取自
+`src/options.ts`，不会和网站上的默认值走散。
+
+**会就地覆盖原文件，没有备份**，量化有损且不可逆——先用 `--dry-run`
+看一遍统计再决定。其他选项见 `npm run compress:png -- --help`。
+
 ## 部署（GitHub Pages）
 
 仓库内置 `.github/workflows/deploy.yml`：push 到 `main` 自动执行 `npm run build:pages` 并发布 `out/` 到 GitHub Pages。仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，再绑定自定义域名 `im.azi36.com` 即可。
