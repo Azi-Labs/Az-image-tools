@@ -1,79 +1,95 @@
 /**
- * 浏览器本地去水印引擎
- * OpenCV.js 的 Telea 修复算法：用户涂抹区域 → 周边像素智能填充。
- * 经典算法零模型下载（运行时约 12MB，同样本地执行），对小面积
- * 水印、logo、文字效果好；后续可升级 LaMa 类模型做大面积修复。
+ * 浏览器本地去水印引擎（主线程入口）。
+ *
+ * 真正的修复跑在 WorkerInpaint 里：OpenCV 的 Telea 修复是一次同步的
+ * wasm 调用，摆在主线程上会把整页冻住。这里只做两件轻活——把像素取
+ * 出来交给 worker，再把结果贴回画布。
+ *
+ * 经典算法零模型下载（运行时约 12MB，同样本地执行），对小面积水印、
+ * logo、文字效果好；后续可升级 LaMa 类模型做大面积修复。
  */
 
-type OpenCv = {
-  Mat: new () => unknown;
-  matFromImageData: (data: ImageData) => any;
-  cvtColor: (src: any, dst: any, code: number) => void;
-  inpaint: (src: any, mask: any, dst: any, radius: number, flags: number) => void;
-  COLOR_RGBA2RGB: number;
-  COLOR_RGBA2GRAY: number;
-  INPAINT_TELEA: number;
+import type { InpaintRequest, InpaintResponse } from "./WorkerInpaint";
+
+/** Telea 的邻域半径，越大越糊但接缝越少 */
+const INPAINT_RADIUS = 4;
+
+type Job = {
+  resolve: (image: ArrayBuffer) => void;
+  reject: (error: Error) => void;
+  onRunning?: () => void;
 };
 
-declare global {
-  interface Window {
-    // 不同构建形态不一：可能是就绪对象、带 onRuntimeInitialized 的
-    // 半成品，也可能是 resolve 出真身的 Promise（@techstark 构建）
-    cv?: (OpenCv & { onRuntimeInitialized?: () => void }) | Promise<OpenCv>;
+let worker: Worker | null = null;
+const jobs = new Map<number, Job>();
+let nextJobId = 1;
+
+function handleMessage(event: MessageEvent<InpaintResponse>) {
+  const response = event.data;
+  const job = jobs.get(response.jobId);
+  if (!job) return;
+
+  if (response.kind === "running") {
+    job.onRunning?.();
+    return;
+  }
+
+  jobs.delete(response.jobId);
+  if (response.kind === "done") {
+    job.resolve(response.image);
+  } else {
+    job.reject(new Error(response.message));
   }
 }
 
-function isThenable(value: unknown): value is Promise<OpenCv> {
-  return Boolean(value) && typeof (value as { then?: unknown }).then === "function";
+/** worker 整个挂了：在途任务全部如实失败，并丢弃它，下次调用重建 */
+function handleError(event: ErrorEvent) {
+  console.error("[Az-im] inpaint worker error:", event.message);
+  const error = new Error(event.message || "inpaint worker crashed");
+  jobs.forEach((job) => job.reject(error));
+  jobs.clear();
+  worker?.terminate();
+  worker = null;
 }
 
-// Lazy with retry: script 加载失败不留死缓存
-let cvReady: Promise<OpenCv> | null = null;
-
-export function loadOpenCv(): Promise<OpenCv> {
-  if (!cvReady) {
-    cvReady = new Promise<OpenCv>((resolve, reject) => {
-      const settle = (cv: Window["cv"]) => {
-        if (!cv) {
-          reject(new Error("OpenCV failed to attach"));
-        } else if (isThenable(cv)) {
-          cv.then((real) => {
-            window.cv = real;
-            resolve(real);
-          }, reject);
-        } else if (cv.Mat) {
-          resolve(cv);
-        } else {
-          cv.onRuntimeInitialized = () => resolve(cv);
-        }
-      };
-      if (window.cv) {
-        settle(window.cv);
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "/opencv/opencv.js";
-      script.async = true;
-      script.onload = () => settle(window.cv);
-      script.onerror = () => reject(new Error("Failed to load OpenCV script"));
-      document.head.appendChild(script);
-    }).catch((error) => {
-      cvReady = null;
-      throw error;
-    });
+function getWorker(): Worker {
+  if (!worker) {
+    worker = new Worker(new URL("./WorkerInpaint.ts", import.meta.url));
+    worker.addEventListener("message", handleMessage);
+    worker.addEventListener("error", handleError);
   }
-  return cvReady;
+  return worker;
+}
+
+function run(
+  request: Omit<InpaintRequest, "jobId">,
+  onRunning?: () => void,
+): Promise<ArrayBuffer> {
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const jobId = nextJobId++;
+    jobs.set(jobId, { resolve, reject, onRunning });
+    getWorker().postMessage({ ...request, jobId } satisfies InpaintRequest, [
+      request.image,
+      request.mask,
+    ]);
+  });
 }
 
 /**
  * 修复涂抹区域：image 为原图，maskCanvas 为同尺寸蒙版
- * （涂抹处不透明，其余透明），返回修复后的 PNG Blob
+ * （涂抹处不透明，其余透明），返回修复后的像素。
+ *
+ * 给的是 ImageData 而不是 Blob：调用方拿到就 putImageData 贴回画布，
+ * 中间不必编码成 PNG 再解码回来——那一来一回在 2400px 的图上要一百
+ * 多毫秒，纯属白跑。
+ *
+ * onRunning 在修复引擎加载完、真正开始算的那一刻回调，界面用它换文案。
  */
 export async function inpaintImage(
   image: CanvasImageSource & { width: number; height: number },
   maskCanvas: HTMLCanvasElement,
-): Promise<Blob> {
-  const cv = await loadOpenCv();
+  onRunning?: () => void,
+): Promise<ImageData> {
   const width = maskCanvas.width;
   const height = maskCanvas.height;
 
@@ -83,49 +99,22 @@ export async function inpaintImage(
   const sourceContext = sourceCanvas.getContext("2d")!;
   sourceContext.drawImage(image, 0, 0, width, height);
 
-  const src = cv.matFromImageData(sourceContext.getImageData(0, 0, width, height));
-  const maskSrc = cv.matFromImageData(
-    maskCanvas.getContext("2d")!.getImageData(0, 0, width, height),
+  const sourceData = sourceContext.getImageData(0, 0, width, height);
+  const maskData = maskCanvas
+    .getContext("2d")!
+    .getImageData(0, 0, width, height);
+
+  const output = await run(
+    {
+      width,
+      height,
+      // 两块像素都是刚取出来的副本，直接转移所有权，省掉几十 MB 的复制
+      image: sourceData.data.buffer as ArrayBuffer,
+      mask: maskData.data.buffer as ArrayBuffer,
+      radius: INPAINT_RADIUS,
+    },
+    onRunning,
   );
-  const rgb = new cv.Mat();
-  const mask = new cv.Mat();
-  const dst = new cv.Mat();
-  try {
-    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
-    // 蒙版取 alpha：涂过的地方 alpha>0 → 灰度非零即修复区
-    const maskData = maskCanvas.getContext("2d")!.getImageData(0, 0, width, height);
-    for (let i = 0; i < width * height; i++) {
-      const alpha = maskData.data[i * 4 + 3];
-      maskData.data[i * 4] = alpha;
-      maskData.data[i * 4 + 1] = alpha;
-      maskData.data[i * 4 + 2] = alpha;
-      maskData.data[i * 4 + 3] = 255;
-    }
-    const maskGraySrc = cv.matFromImageData(maskData);
-    cv.cvtColor(maskGraySrc, mask, cv.COLOR_RGBA2GRAY);
-    (maskGraySrc as { delete: () => void }).delete();
 
-    cv.inpaint(rgb, mask, dst, 4, cv.INPAINT_TELEA);
-
-    // dst 是 RGB，转回 canvas
-    const outImage = new ImageData(width, height);
-    const dstData = (dst as { data: Uint8Array }).data;
-    for (let i = 0; i < width * height; i++) {
-      outImage.data[i * 4] = dstData[i * 3];
-      outImage.data[i * 4 + 1] = dstData[i * 3 + 1];
-      outImage.data[i * 4 + 2] = dstData[i * 3 + 2];
-      outImage.data[i * 4 + 3] = 255;
-    }
-    const outCanvas = document.createElement("canvas");
-    outCanvas.width = width;
-    outCanvas.height = height;
-    outCanvas.getContext("2d")!.putImageData(outImage, 0, 0);
-    return await new Promise<Blob>((resolve, reject) => {
-      outCanvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob failed"))), "image/png");
-    });
-  } finally {
-    for (const mat of [src, maskSrc, rgb, mask, dst]) {
-      (mat as { delete?: () => void }).delete?.();
-    }
-  }
+  return new ImageData(new Uint8ClampedArray(output), width, height);
 }

@@ -30,8 +30,9 @@ const copy = {
   undoRepair: "撤销上一次修复",
   restore: "恢复原图",
   apply: "移除",
-  applying: "修复中，这一步会占用页面几秒……",
+  applying: "修复中……",
   engineLoading: "正在加载修复引擎（约 12MB）……",
+  shrunk: (edge: number) => `已缩小到长边 ${edge}px 处理`,
   download: "下载 PNG",
   again: "换一张",
   retry: "重试",
@@ -64,6 +65,8 @@ const Inpaint = observer(() => {
   const [strokeCount, setStrokeCount] = useState(0);
   const [repairCount, setRepairCount] = useState(0);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  /** 超过 MAX_EDGE 被缩过：结果尺寸和原图不一样，得让用户知道 */
+  const [shrunk, setShrunk] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const baseCanvas = useRef<HTMLCanvasElement>(null);
   const maskCanvas = useRef<HTMLCanvasElement>(null);
@@ -82,6 +85,7 @@ const Inpaint = observer(() => {
     setStrokeCount(0);
     setRepairCount(0);
     setSize(null);
+    setShrunk(false);
     strokes.current = [];
     history.current = [];
     original.current = null;
@@ -117,11 +121,13 @@ const Inpaint = observer(() => {
     setLoadError(null);
     let { width, height } = bitmap;
     const longEdge = Math.max(width, height);
-    if (longEdge > MAX_EDGE) {
+    const oversized = longEdge > MAX_EDGE;
+    if (oversized) {
       const rate = MAX_EDGE / longEdge;
       width = Math.round(width * rate);
       height = Math.round(height * rate);
     }
+    setShrunk(oversized);
     setMode("edit");
     setError(false);
     setStrokeCount(0);
@@ -278,13 +284,11 @@ const Inpaint = observer(() => {
     try {
       // 修复前留一份快照，修坏了能退回来
       const before = await snapshot();
-      // 引擎加载完立刻切换文案
-      const timer = setTimeout(() => setBusyText(copy.applying), 400);
-      const result = await inpaintImage(base, mask);
-      clearTimeout(timer);
-      const bitmap = await createImageBitmap(result);
-      base.getContext("2d")!.drawImage(bitmap, 0, 0);
-      bitmap.close();
+      // 文案由 worker 说了算：引擎就绪的那一刻才换，不用定时器猜
+      const result = await inpaintImage(base, mask, () =>
+        setBusyText(copy.applying),
+      );
+      base.getContext("2d")!.putImageData(result, 0, 0);
       if (before) {
         history.current.push(before);
         if (history.current.length > MAX_HISTORY) history.current.shift();
@@ -375,6 +379,7 @@ const Inpaint = observer(() => {
 
                 <p className={style.notice}>
                   {size ? `${size.width} × ${size.height}` : ""}
+                  {shrunk ? ` · ${copy.shrunk(MAX_EDGE)}` : ""}
                   {repairCount > 0 ? ` · ${copy.repaired(repairCount)}` : ""}
                   {strokeCount === 0 && repairCount === 0 ? ` · ${copy.strokeHint}` : ""}
                 </p>
