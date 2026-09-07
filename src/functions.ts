@@ -60,24 +60,22 @@ export function createDownload(name: string, blob: Blob) {
  * @param name will pushed to names
  */
 export function getUniqNameOnNames(names: Set<string>, name: string): string {
-  let checkName = name;
-  let attempts = 0;
-  const maxAttempts = 100;
+  if (!names.has(name)) return name;
 
-  while (names.has(checkName) && attempts < maxAttempts) {
-    const nameParts = checkName.split(".");
-    const extension = nameParts.pop();
-    checkName = nameParts.join("") + "(1)." + extension;
-    attempts++;
+  // 只切最后一个点，且原样保留扩展名的大小写：
+  // 之前是 split(".") 后 join("")，"2024.01.01 合影.jpg" 会被拼成
+  // "20240101 合影(1).jpg"，没有扩展名的文件更是变成 "(1).扫描件"
+  const index = name.lastIndexOf(".");
+  const base = index > 0 ? name.slice(0, index) : name;
+  const extension = index > 0 ? name.slice(index) : "";
+
+  const maxAttempts = 1000;
+  for (let serial = 1; serial <= maxAttempts; serial++) {
+    const candidate = `${base}(${serial})${extension}`;
+    if (!names.has(candidate)) return candidate;
   }
 
-  if (names.has(checkName)) {
-    const nameParts = name.split(".");
-    const extension = nameParts.pop();
-    checkName = nameParts.join("") + "(" + Date.now() + ")." + extension;
-  }
-
-  return checkName;
+  return `${base}(${Date.now()})${extension}`;
 }
 
 /**

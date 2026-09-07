@@ -76,8 +76,8 @@ export class PngImage extends ImageBase {
   }
 
   async compress(): Promise<ProcessOutput> {
-    const { width, height, x, y } = this.getOutputDimension();
-    const { context } = await this.createCanvas(width, height, x, y);
+    const { width, height } = this.getOutputDimension();
+    const { context } = await this.createCanvas(width, height);
 
     const imageData = context.getImageData(0, 0, width, height);
     const blob = await PngImage.encode(

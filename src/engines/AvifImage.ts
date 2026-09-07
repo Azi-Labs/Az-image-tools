@@ -61,8 +61,8 @@ export class AvifImage extends ImageBase {
   }
 
   async compress(): Promise<ProcessOutput> {
-    const { width, height, x, y } = this.getOutputDimension();
-    const { context } = await this.createCanvas(width, height, x, y);
+    const { width, height } = this.getOutputDimension();
+    const { context } = await this.createCanvas(width, height);
     const blob = await AvifImage.encode(
       context,
       width,

@@ -3,6 +3,7 @@ import test from "node:test";
 import { getUniqNameOnNames, normalize, splitFileName } from "@/functions";
 import {
   type CompressOption,
+  type Dimension,
   ImageBase,
   type ProcessOutput,
 } from "@/engines/ImageBase";
@@ -27,26 +28,43 @@ function uint32LE(value: number): number[] {
 }
 
 class PreviewProbeImage extends ImageBase {
-  call?: [number, number, number, number, number];
+  call?: {
+    width: number;
+    height: number;
+    quality: number;
+    source: Dimension;
+  };
 
   async compress(): Promise<ProcessOutput> {
     return this.failResult();
-  }
-
-  override getPreviewDimension() {
-    return { width: 120, height: 80, x: 14, y: 9 };
   }
 
   override async createBlob(
     width: number,
     height: number,
     quality: number,
-    cropX = 0,
-    cropY = 0,
+    source: Dimension = this.getSourceDimension(),
   ) {
-    this.call = [width, height, quality, cropX, cropY];
+    this.call = { width, height, quality, source };
     return new Blob();
   }
+}
+
+function createPreviewProbe(
+  resize: CompressOption["resize"],
+  width = 1200,
+  height = 800,
+) {
+  return new PreviewProbeImage(
+    {
+      key: 1,
+      name: "probe.png",
+      width,
+      height,
+      blob: new Blob([], { type: "image/png" }),
+    },
+    { preview: { maxSize: 256 }, resize } as CompressOption,
+  );
 }
 
 function createDimensionProbe(resize: CompressOption["resize"]) {
@@ -80,9 +98,30 @@ test("Path normalize check", () => {
 
 test("Rename check", () => {
   const names = new Set<string>(["a.jpg", "b.png"]);
+  assert.equal(getUniqNameOnNames(names, "c.jpg"), "c.jpg");
   assert.equal(getUniqNameOnNames(names, "a.jpg"), "a(1).jpg");
   names.add("a(1).jpg");
-  assert.equal(getUniqNameOnNames(names, "a.jpg"), "a(1)(1).jpg");
+  assert.equal(getUniqNameOnNames(names, "a.jpg"), "a(2).jpg");
+});
+
+test("重名兜底不动文件名本身：点、大小写、没有扩展名都要原样留着", () => {
+  const dotted = "2024.01.01 合影.jpg";
+  assert.equal(
+    getUniqNameOnNames(new Set([dotted]), dotted),
+    "2024.01.01 合影(1).jpg",
+  );
+
+  // 扩展名大小写是用户写的，不该在去重时被顺手改掉
+  assert.equal(getUniqNameOnNames(new Set(["IMG.JPG"]), "IMG.JPG"), "IMG(1).JPG");
+
+  // 没有扩展名：序号加在末尾，而不是拼成 "(1).扫描件"
+  assert.equal(getUniqNameOnNames(new Set(["扫描件"]), "扫描件"), "扫描件(1)");
+
+  // 隐藏文件的前导点不是扩展名分隔符
+  assert.equal(
+    getUniqNameOnNames(new Set([".gitignore"]), ".gitignore"),
+    ".gitignore(1)",
+  );
 });
 
 test("splitFileName keeps names without extension intact (P3-11)", () => {
@@ -97,21 +136,38 @@ test("splitFileName keeps names without extension intact (P3-11)", () => {
   });
 });
 
-test("preview forwards crop coordinates without treating them as quality", async () => {
-  const image = new PreviewProbeImage(
-    {
-      key: 1,
-      name: "probe.png",
-      width: 200,
-      height: 100,
-      blob: new Blob([], { type: "image/png" }),
-    },
-    { preview: { maxSize: 256 } } as CompressOption,
-  );
+test("缩略图按整图等比缩小", async () => {
+  const image = createPreviewProbe({ method: undefined });
 
   await image.preview();
 
-  assert.deepEqual(image.call, [120, 80, 1, 14, 9]);
+  assert.deepEqual(image.call, {
+    width: 256,
+    height: 171,
+    quality: 1,
+    source: { x: 0, y: 0, width: 1200, height: 800 },
+  });
+});
+
+test("裁剪模式的缩略图取的是裁剪框，不是左上角的 1:1 一块", async () => {
+  const image = createPreviewProbe({
+    method: "setCropSize",
+    cropWidthSize: 600,
+    cropHeightSize: 600,
+  });
+
+  await image.preview();
+
+  // 取样区 = 居中的 600×600 裁剪框
+  assert.deepEqual(image.call?.source, {
+    x: 300,
+    y: 100,
+    width: 600,
+    height: 600,
+  });
+  // 画布跟着裁剪框的比例走：正方形，而不是原图的 3:2
+  assert.equal(image.call?.width, 256);
+  assert.equal(image.call?.height, 256);
 });
 
 test("output formats expose one canonical JPEG option", () => {

@@ -63,8 +63,6 @@ export class JpegImage extends ImageBase {
     const { canvas, context } = await this.createCanvas(
       dimension.width,
       dimension.height,
-      dimension.x,
-      dimension.y,
     );
 
     context.globalCompositeOperation = "destination-over";

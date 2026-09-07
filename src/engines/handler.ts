@@ -82,7 +82,7 @@ export async function convert(
   if (Mimes.svg === mime) {
     // SVG has dimension already
     if (data.info.width > 0 && data.info.height > 0) {
-      return createHandler(data, method);
+      return createHandler(data, method, mime);
     }
 
     // If SVG has no dimension from main thread
@@ -94,7 +94,7 @@ export async function convert(
     data.info.width = dimension.width;
     data.info.height = dimension.height;
 
-    return createHandler(data, method);
+    return createHandler(data, method, mime);
   }
 
   // For JPG/JPEG/WEBP/AVIF/PNG/GIF type
@@ -150,36 +150,18 @@ export async function convert(
         outCtx.fillRect(0, 0, dim.width, dim.height);
       }
 
-      if (
-        data.option.resize.method &&
-        ["setCropRatio", "setCropSize", "presetCrop"].includes(
-          data.option.resize.method,
-        )
-      ) {
-        outCtx.drawImage(
-          bitmap,
-          dim.x,
-          dim.y,
-          dim.width,
-          dim.height,
-          0,
-          0,
-          dim.width,
-          dim.height,
-        );
-      } else {
-        outCtx.drawImage(
-          bitmap,
-          0,
-          0,
-          bitmap.width,
-          bitmap.height,
-          0,
-          0,
-          dim.width,
-          dim.height,
-        );
-      }
+      const source = handler.getSourceDimension();
+      outCtx.drawImage(
+        bitmap,
+        source.x,
+        source.y,
+        source.width,
+        source.height,
+        0,
+        0,
+        dim.width,
+        dim.height,
+      );
 
       const blob = await outCanvas.convertToBlob({
         type: Mimes[target],
@@ -201,7 +183,7 @@ export async function convert(
       };
     }
 
-    return createHandler(data, method, isHeif ? Mimes.jpg : undefined);
+    return createHandler(data, method, isHeif ? Mimes.jpg : mime);
   } catch (error) {
     // Bitmap was not consumed yet — clean it up.
     try { bitmap.close(); } catch {}
@@ -210,29 +192,34 @@ export async function convert(
   }
 }
 
+/**
+ * 按 mime 选编解码器，认不出返回 null。
+ *
+ * mime 必须由调用方算好（getImageMime：type 不认就退到扩展名）。
+ * 直接读 blob.type 是不行的——它在不少环境里是空的（Windows 上没
+ * 注册过的扩展名就会这样），那样会把已经解码成功的图误判成
+ * 「格式不支持」。
+ */
+export function createImage(
+  mime: string,
+  info: ImageInfo,
+  option: CompressOption,
+): ImageBase | null {
+  if (mime === Mimes.jpg) return new JpegImage(info, option);
+  if (mime === Mimes.webp) return new CanvasImage(info, option);
+  if (mime === Mimes.avif) return new AvifImage(info, option);
+  if (mime === Mimes.png) return new PngImage(info, option);
+  if (mime === Mimes.gif) return new GifImage(info, option);
+  if (mime === Mimes.svg) return new SvgImage(info, option);
+  return null;
+}
+
 export async function createHandler(
   data: MessageData,
   method: HandleMethod,
-  specify?: string,
+  mime: string,
 ): Promise<OutputMessageData | null> {
-  let mime = data.info.blob.type.toLowerCase();
-  if (specify) {
-    mime = specify;
-  }
-  let image: ImageBase | null = null;
-  if (mime === Mimes.jpg) {
-    image = new JpegImage(data.info, data.option);
-  } else if (mime === Mimes.webp) {
-    image = new CanvasImage(data.info, data.option);
-  } else if (mime === Mimes.avif) {
-    image = new AvifImage(data.info, data.option);
-  } else if (mime === Mimes.png) {
-    image = new PngImage(data.info, data.option);
-  } else if (mime === Mimes.gif) {
-    image = new GifImage(data.info, data.option);
-  } else if (mime === Mimes.svg) {
-    image = new SvgImage(data.info, data.option);
-  }
+  const image = createImage(mime, data.info, data.option);
 
   // Unsupported handler type, return it
   if (!image) return null;

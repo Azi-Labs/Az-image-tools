@@ -84,6 +84,9 @@ export interface Dimension {
   height: number;
 }
 
+/** 这几档是「从原图里挖一块」，其余都是「把整张缩放」 */
+const CROP_METHODS = ["setCropRatio", "setCropSize", "presetCrop"];
+
 export const PAPER_SIZES: Record<
   string,
   { label: string; width: number; height: number }
@@ -348,6 +351,23 @@ export abstract class ImageBase {
     return originDimension;
   }
 
+  isCropMethod(): boolean {
+    const method = this.option.resize.method;
+    return Boolean(method && CROP_METHODS.includes(method));
+  }
+
+  /**
+   * 输出画面对应到原图上的取样区域。
+   *
+   * 裁剪是从原图里挖一块（取样区 = 裁剪框），缩放是把整张画小
+   * （取样区 = 整图）。这两件事以前混在 createCanvas 里，导致
+   * 缩略图在裁剪模式下按 1:1 取了左上角一块。
+   */
+  getSourceDimension(): Dimension {
+    if (this.isCropMethod()) return this.getOutputDimension();
+    return { x: 0, y: 0, width: this.info.width, height: this.info.height };
+  }
+
   /**
    * Return original info when process fails
    * @returns
@@ -362,36 +382,39 @@ export abstract class ImageBase {
   }
 
   /**
-   * Get preview image size via option
-   * @returns Dimension
+   * 缩略图尺寸：按取样区等比缩到 maxSize 以内。
+   *
+   * 跟的是取样区而不是原图，裁剪模式下缩略图才会是「裁完的样子」，
+   * 长宽比也才对得上。
    */
   getPreviewDimension(): Dimension {
     const maxSize = this.option.preview.maxSize;
-    if (Math.max(this.info.width, this.info.height) <= maxSize) {
+    const source = this.getSourceDimension();
+    if (Math.max(source.width, source.height) <= maxSize) {
       return {
         x: 0,
         y: 0,
-        width: this.info.width,
-        height: this.info.height,
+        width: source.width,
+        height: source.height,
       };
     }
 
     let width, height: number;
-    if (this.info.width >= this.info.height) {
-      const rate = maxSize / this.info.width;
+    if (source.width >= source.height) {
+      const rate = maxSize / source.width;
       width = maxSize;
-      height = rate * this.info.height;
+      height = rate * source.height;
     } else {
-      const rate = maxSize / this.info.height;
-      width = rate * this.info.width;
+      const rate = maxSize / source.height;
+      width = rate * source.width;
       height = maxSize;
     }
 
     return {
       x: 0,
       y: 0,
-      width: Math.ceil(width),
-      height: Math.ceil(height),
+      width: Math.max(1, Math.ceil(width)),
+      height: Math.max(1, Math.ceil(height)),
     };
   }
 
@@ -400,8 +423,8 @@ export abstract class ImageBase {
    * @returns
    */
   async preview(): Promise<ProcessOutput> {
-    const { width, height, x, y } = this.getPreviewDimension();
-    const blob = await this.createBlob(width, height, 1, x, y);
+    const { width, height } = this.getPreviewDimension();
+    const blob = await this.createBlob(width, height, 1);
     return {
       width,
       height,
@@ -410,11 +433,14 @@ export abstract class ImageBase {
     };
   }
 
+  /**
+   * 把取样区画进一张 width×height 的画布。
+   * 裁剪和缩放的区别全在取样区里，这里只做一次 drawImage。
+   */
   async createCanvas(
     width: number,
     height: number,
-    cropX: number = 0,
-    cropY: number = 0,
+    source: Dimension = this.getSourceDimension(),
   ): Promise<{
     canvas: OffscreenCanvas;
     context: OffscreenCanvasRenderingContext2D;
@@ -423,32 +449,17 @@ export abstract class ImageBase {
     const context = canvas.getContext("2d")!;
     const image = this.info.bitmap ?? (await createImageBitmap(this.info.blob));
 
-    const method = this.option.resize.method;
-    if (method && ["setCropRatio", "setCropSize", "presetCrop"].includes(method)) {
-      context?.drawImage(
-        image,
-        cropX,
-        cropY,
-        width,
-        height,
-        0,
-        0,
-        width,
-        height,
-      );
-    } else {
-      context?.drawImage(
-        image,
-        0,
-        0,
-        this.info.width,
-        this.info.height,
-        0,
-        0,
-        width,
-        height,
-      );
-    }
+    context.drawImage(
+      image,
+      source.x,
+      source.y,
+      source.width,
+      source.height,
+      0,
+      0,
+      width,
+      height,
+    );
 
     image.close();
     this.info.bitmap = undefined;
@@ -460,18 +471,16 @@ export abstract class ImageBase {
    * @param width
    * @param height
    * @param quality
-   * @param cropX
-   * @param cropY
+   * @param source 原图上的取样区，默认按当前 resize 设置推导
    * @returns
    */
   async createBlob(
     width: number,
     height: number,
     quality: number,
-    cropX = 0,
-    cropY = 0,
+    source: Dimension = this.getSourceDimension(),
   ) {
-    const { canvas } = await this.createCanvas(width, height, cropX, cropY);
+    const { canvas } = await this.createCanvas(width, height, source);
     const opiton: ImageEncodeOptions = {
       type: this.option.format.target
         ? Mimes[this.option.format.target]
