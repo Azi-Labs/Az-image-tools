@@ -1,3 +1,4 @@
+import { PhotoStack } from "@/components/PhotoStack";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -5,7 +6,6 @@ import {
   Copy,
   Cpu,
   Download,
-  ImagePlus,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -34,10 +34,10 @@ import {
 } from "@/functions";
 
 const copy = {
-  eyebrow: "AI · 本地模型 · 图片不出浏览器",
-  title: "在线背景移除",
-  summary: "一键抠图。模型在你的浏览器里跑，图片照旧不上传。",
-  dropTitle: "选取图片到这里，支持拖拽和粘贴",
+  eyebrow: "图片仅在本机处理",
+  title: "移除背景",
+  summary: "保留主体，导出透明背景的 PNG 图片。",
+  dropTitle: "选择图片",
   dropHint: "首次使用需下载所选模型，之后走浏览器缓存",
   modelLabel: "模型",
   cached: "已下载",
@@ -276,7 +276,6 @@ const Matting = observer(() => {
 
       <main>
         <section className={style.hero}>
-          <div className={style.decor} aria-hidden="true"><i /><i /><i /><span /></div>
           <div className={style.heroCopy}>
             <span className={style.eyebrow}><Sparkles size={16} />{copy.eyebrow}</span>
             <h1>{copy.title}</h1>
@@ -319,8 +318,9 @@ const Matting = observer(() => {
                 className={`${style.dropzone} ${dragging ? style.dragOver : ""}`}
                 onClick={() => fileInput.current?.click()}
               >
-                <span className={style.dropIcon}><ImagePlus size={34} /></span>
+                <PhotoStack mode="matting" />
                 <strong>{copy.dropTitle}</strong>
+                <span>也可以拖入或粘贴图片</span>
                 <p>{copy.dropHint}</p>
               </button>
             )}

@@ -2,13 +2,15 @@
 @use "../tool";
 
 .page {
-  --color-secondary: #d96716;
-  --color-secondary-hover: #b8540f;
-  --color-action-soft: color-mix(in srgb, var(--color-secondary) 10%, var(--color-surface));
-  --grad-brand: linear-gradient(135deg, #e2742d, #d43f3f);
-  --blob-a: color-mix(in srgb, #e2742d 24%, var(--color-surface));
-  --blob-b: color-mix(in srgb, #d43f3f 18%, var(--color-surface));
-  --blob-c: color-mix(in srgb, #ffb02e 20%, var(--color-surface));
+  --color-secondary: #aa4711;
+  :global(:root[data-theme="dark"]) & { --color-secondary: #ffba86; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) & { --color-secondary: #ffba86; }
+  }
+  --color-secondary-hover: color-mix(in srgb,var(--color-secondary),var(--color-foreground) 22%);
+  --color-action-soft: color-mix(in srgb,var(--color-secondary) 10%,var(--color-surface));
+  --color-ring: var(--color-secondary);
+  --grad-brand: linear-gradient(130deg,#aa4711,color-mix(in srgb,#aa4711,var(--color-secondary) 46%));
 }
 
 /* 画笔工具条 */

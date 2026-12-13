@@ -1,3 +1,4 @@
+import { PhotoStack } from "@/components/PhotoStack";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -18,10 +19,10 @@ import { useImageDrop } from "@/hooks";
 import { createDownload, isSupportedType } from "@/functions";
 
 const copy = {
-  eyebrow: "本地算法 · 图片不出浏览器",
-  title: "在线去水印",
-  summary: "涂抹水印，一键修复。经典修复算法本地执行，图片照旧不上传。",
-  dropTitle: "选取图片到这里，支持拖拽和粘贴",
+  eyebrow: "图片仅在本机处理",
+  title: "去水印",
+  summary: "用画笔涂过要移除的区域，再预览修复效果。",
+  dropTitle: "选择图片",
   dropHint: "首次使用需加载修复引擎（约 12MB），之后走浏览器缓存",
   brushLabel: "画笔",
   hint: "把水印、logo、杂物涂红，然后点「移除」。修完还能继续涂，逐步清干净。",
@@ -315,7 +316,6 @@ const Inpaint = observer(() => {
 
       <main>
         <section className={style.hero}>
-          <div className={style.decor} aria-hidden="true"><i /><i /><i /><span /></div>
           <div className={style.heroCopy}>
             <span className={style.eyebrow}><Wand2 size={16} />{copy.eyebrow}</span>
             <h1>{copy.title}</h1>
@@ -351,8 +351,9 @@ const Inpaint = observer(() => {
                 className={`${style.dropzone} ${dragging ? style.dragOver : ""}`}
                 onClick={() => fileInput.current?.click()}
               >
-                <span className={style.dropIcon}><ImagePlus size={34} /></span>
+                <PhotoStack mode="inpaint" />
                 <strong>{copy.dropTitle}</strong>
+                <span>也可以拖入或粘贴图片</span>
                 <p>{copy.dropHint}</p>
               </button>
             )}

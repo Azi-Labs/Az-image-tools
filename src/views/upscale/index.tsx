@@ -1,3 +1,4 @@
+import { PhotoStack } from "@/components/PhotoStack";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -5,7 +6,6 @@ import {
   Copy,
   Cpu,
   Download,
-  ImagePlus,
   Minimize2,
   RefreshCw,
   RotateCcw,
@@ -36,10 +36,10 @@ import {
 } from "@/functions";
 
 const copy = {
-  eyebrow: "AI · 本地模型 · 图片不出浏览器",
-  title: "在线图片放大",
-  summary: "AI 超分辨率，细节重建。模型在你的浏览器里跑，图片照旧不上传。",
-  dropTitle: "选取图片到这里，支持拖拽和粘贴",
+  eyebrow: "图片仅在本机处理",
+  title: "图片放大",
+  summary: "选择放大倍数，在本机重建图片细节。",
+  dropTitle: "选择图片",
   dropHint: `首次使用需下载模型（约 5MB），图片长边不超过 ${MAX_UPSCALE_EDGE}px`,
   scaleLabel: "放大倍数",
   cached: "已下载",
@@ -278,8 +278,9 @@ const Upscale = observer(() => {
       className={`${style.dropzone} ${dragging ? style.dragOver : ""}`}
       onClick={() => fileInput.current?.click()}
     >
-      <span className={style.dropIcon}><ImagePlus size={34} /></span>
+      <PhotoStack mode="upscale" />
       <strong>{copy.dropTitle}</strong>
+                <span>也可以拖入或粘贴图片</span>
       <p>{copy.dropHint}</p>
     </button>
   );
@@ -292,7 +293,6 @@ const Upscale = observer(() => {
 
       <main>
         <section className={style.hero}>
-          <div className={style.decor} aria-hidden="true"><i /><i /><i /><span /></div>
           <div className={style.heroCopy}>
             <span className={style.eyebrow}><Sparkles size={16} />{copy.eyebrow}</span>
             <h1>{copy.title}</h1>

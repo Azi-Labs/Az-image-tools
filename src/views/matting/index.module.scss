@@ -2,13 +2,15 @@
 @use "../tool";
 
 .page {
-  --color-secondary: #00953a;
-  --color-secondary-hover: #007a30;
-  --color-action-soft: color-mix(in srgb, var(--color-secondary) 10%, var(--color-surface));
-  --grad-brand: linear-gradient(135deg, #00a32a, #0aa5a5);
-  --blob-a: color-mix(in srgb, #00a32a 24%, var(--color-surface));
-  --blob-b: color-mix(in srgb, #0aa5a5 20%, var(--color-surface));
-  --blob-c: color-mix(in srgb, #ffb02e 18%, var(--color-surface));
+  --color-secondary: #066d55;
+  :global(:root[data-theme="dark"]) & { --color-secondary: #6ae0bf; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) & { --color-secondary: #6ae0bf; }
+  }
+  --color-secondary-hover: color-mix(in srgb,var(--color-secondary),var(--color-foreground) 22%);
+  --color-action-soft: color-mix(in srgb,var(--color-secondary) 10%,var(--color-surface));
+  --color-ring: var(--color-secondary);
+  --grad-brand: linear-gradient(130deg,#066d55,color-mix(in srgb,#066d55,var(--color-secondary) 46%));
 }
 
 /* 结果底色切换：透明边缘在白底和黑底上暴露的问题不一样 */

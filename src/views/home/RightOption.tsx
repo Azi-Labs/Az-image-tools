@@ -19,6 +19,10 @@ export const RightOption = observer(() => {
     const root = document.documentElement;
     const body = document.body;
     const media = window.matchMedia("(max-width: 980px)");
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && media.matches) homeState.showOption = false;
+    };
+    document.addEventListener("keydown", key);
     const previousOverflow = root.style.overflow;
     const previousPaddingRight = body.style.paddingRight;
 
@@ -37,6 +41,7 @@ export const RightOption = observer(() => {
     media.addEventListener("change", updateScrollLock);
 
     return () => {
+      document.removeEventListener("keydown", key);
       media.removeEventListener("change", updateScrollLock);
       root.style.overflow = previousOverflow;
       body.style.paddingRight = previousPaddingRight;
@@ -60,9 +65,9 @@ export const RightOption = observer(() => {
 
   return (
     <>
-      {showOption && <button type="button" className={style.backdrop} aria-label="Close settings" onClick={() => { homeState.showOption = false; }} />}
-      <aside className={`${style.side} ${showOption ? style.open : ""}`} aria-label={gstate.locale?.optionPannel.help}>
-        <button type="button" className={style.close} aria-label="Close settings" onClick={() => { homeState.showOption = false; }}><X size={20} /></button>
+      {showOption && <button type="button" className={style.backdrop} aria-label="关闭压缩设置" onClick={() => { homeState.showOption = false; }} />}
+      <aside id="image-options" className={`${style.side} ${showOption ? style.open : ""}`} aria-label={gstate.locale?.optionPannel.help}>
+        <button type="button" className={style.close} aria-label="关闭压缩设置" onClick={() => { homeState.showOption = false; }}><X size={20} /></button>
         <PresetBar />
         <div className={style.scroll}><CompressOption /></div>
         <footer>

@@ -20,9 +20,9 @@ import { RightOption } from "./RightOption";
 
 // 工具站不做营销，介绍引流是主站的事。这里只有工具本身。
 const copy = {
-  eyebrow: "免费 · 开源 · 图片不出浏览器",
-  title: "在线批量图片压缩",
-  summary: "压缩、转换、缩放、裁剪。全在本地，不用上传。",
+  eyebrow: "图片仅在本机处理",
+  title: "批量压缩",
+  summary: "压缩、裁剪、缩放或转换格式。选择图片后自动处理。",
 };
 
 const Home = observer(() => {
@@ -106,16 +106,16 @@ const Home = observer(() => {
 
       <main>
         <section className={style.hero}>
-          <div className={style.decor} aria-hidden="true"><i /><i /><i /><span /></div>
           <div className={style.heroCopy}>
             <span className={style.eyebrow}><ShieldCheck size={16} />{copy.eyebrow}</span>
             <h1>{copy.title}</h1>
             <p>{copy.summary}</p>
+            <button type="button" aria-expanded={homeState.showOption} aria-controls="image-options" className={style.mobileOptions} onClick={() => { homeState.showOption = true; }}>
+              <SlidersHorizontal size={17} />压缩设置
+            </button>
           </div>
           <div className={style.workspace}>
             <div className={style.workbench}>{homeState.list.size === 0 ? <UploadCard dragActive={dragging} /> : <LeftContent />}<RightOption /></div>
-            {/* 窄屏时右侧选项收进抽屉，这个按钮是唯一入口 */}
-            <button type="button" className={style.mobileOptions} aria-label={gstate.locale?.optionPannel.resizeLable} onClick={() => { homeState.showOption = true; }}><SlidersHorizontal size={19} /></button>
           </div>
         </section>
       </main>

@@ -1,3 +1,4 @@
+import { downloadPlan } from "@/downloads";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HomeState, type ImageItem } from "@/states/home";
@@ -151,4 +152,20 @@ test("isCropMode can be asked about a specific image's option", () => {
   assert.equal(Boolean(state.isCropMode(cropping)), true);
   // 单张图开了裁剪，不该影响对全局的判断
   assert.equal(Boolean(state.isCropMode()), false);
+});
+
+test("保存时排除错误透传、未完成和空结果，缩小选项沿用整批命名", () => {
+  const items = [
+    makeItem(1, "error", { origin: 10, output: 10 }),
+    makeItem(2, "cancelled"),
+    makeItem(3, "done", { origin: 10, output: 10 }),
+    makeItem(4, "done", { origin: 10, output: 12 }),
+    makeItem(5, "done", { origin: 10, output: 6 }),
+    makeItem(6, "done", { origin: 10, output: 0 }),
+    makeItem(7, "processing"),
+  ];
+  const plan = downloadPlan(items, new Map([[5, "banner-05.webp"]]));
+  assert.deepEqual(plan.all.map(file => file.name), ["3.png", "4.png", "banner-05.webp"]);
+  assert.deepEqual(plan.smaller.map(file => file.name), ["banner-05.webp"]);
+  assert.equal(downloadPlan(items.slice(0, 2), new Map()).all.length, 0);
 });

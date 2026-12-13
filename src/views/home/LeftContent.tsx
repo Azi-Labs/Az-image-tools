@@ -5,10 +5,10 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleSlash,
+  Copy,
   Download,
   Eye,
   FileSignature,
-  FolderPlus,
   LoaderCircle,
   Plus,
   RefreshCw,
@@ -27,8 +27,10 @@ import {
   type ListFilter,
   type ListSort,
 } from "@/states/home";
-import { createDownload, formatSize, getFilesFromHandle } from "@/functions";
-import { createImageList, stopAllTasks } from "@/engines/transform";
+import { downloadPlan } from "@/downloads";
+import { copyImageToClipboard, canCopyImage, createDownload, formatSize } from "@/functions";
+import { FolderButton } from "@/components/FolderButton";
+import { stopAllTasks } from "@/engines/transform";
 import { ERROR_ANIMATED_UNSUPPORTED } from "@/engines/animation";
 import { ERROR_PROCESS_CRASHED, ERROR_UNSUPPORTED_TYPE } from "@/engines/handler";
 import { CompressionRate } from "@/components/CompressionRate";
@@ -64,13 +66,14 @@ function IconButton({ label, disabled, danger = false, onClick, children }: {
 }
 
 const ResultItem = observer(({ item, outputName, onPreviewUnavailable }: { item: ImageItem; outputName: string; onPreviewUnavailable: () => void }) => {
-  const completed = Boolean(item.preview && item.compress);
+  const completed = item.status === "done" && Boolean(item.compress?.blob.size);
+  const canCompare = completed && !homeState.isCropMode(homeState.optionOf(item));
   const hasError = item.status === "error";
-  const outputSize = item.compress?.blob.size;
+  const outputSize = completed ? item.compress?.blob.size : undefined;
   const reduced = outputSize !== undefined && item.blob.size > outputSize;
 
   const compare = () => {
-    if (!item.compress || homeState.isCropMode(homeState.optionOf(item))) return;
+    if (!canCompare) return;
     if (isHeif(item)) {
       onPreviewUnavailable();
       return;
@@ -91,9 +94,9 @@ const ResultItem = observer(({ item, outputName, onPreviewUnavailable }: { item:
 
   return (
     <article className={style.resultItem}>
-      <button type="button" className={style.preview} onClick={compare} disabled={!item.compress || Boolean(homeState.isCropMode(homeState.optionOf(item)))} aria-label={gstate.locale?.previewHelp}>
+      <button type="button" className={style.preview} onClick={compare} disabled={!canCompare} aria-label={gstate.locale?.previewHelp}>
         {item.preview ? <img src={item.preview.src} alt="" /> : <span />}
-        {item.compress && !homeState.isCropMode(homeState.optionOf(item)) && <i><Eye size={18} /></i>}
+        {canCompare && <i><Eye size={18} /></i>}
       </button>
       <div className={style.fileInfo}>
         <div className={style.fileName}>
@@ -110,7 +113,7 @@ const ResultItem = observer(({ item, outputName, onPreviewUnavailable }: { item:
       <div className={style.outputInfo}>
         <small>{gstate.locale?.columnTitle.newSize}</small>
         <strong className={reduced ? style.success : style.warning}>{outputSize === undefined ? "-" : formatSize(outputSize)}</strong>
-        <span>{item.compress ? `${item.compress.width} x ${item.compress.height}` : "-"}</span>
+        <span>{completed && item.compress ? `${item.compress.width} x ${item.compress.height}` : "-"}</span>
       </div>
       <div className={style.rate}>
         <small>{gstate.locale?.columnTitle.decrease}</small>
@@ -118,7 +121,14 @@ const ResultItem = observer(({ item, outputName, onPreviewUnavailable }: { item:
       </div>
       <div className={style.itemActions}>
         <IconButton label={gstate.locale?.itemOption.open ?? "Settings"} onClick={() => { homeState.editingKey = item.key; }}><SlidersHorizontal size={18} /></IconButton>
-        <IconButton label={gstate.locale?.listAction.downloadOne ?? "Download"} disabled={!item.compress} onClick={() => { if (item.compress?.blob) createDownload(homeState.getOutputNames().get(item.key) ?? item.name, item.compress.blob); }}><Download size={18} /></IconButton>
+        {canCopyImage() && completed && (
+          <IconButton label="复制处理后的图片为 PNG" onClick={async () => {
+            if (!item.compress) return;
+            const ok = await copyImageToClipboard(item.compress.blob);
+            homeState.showNotice(ok ? "已复制图片" : "复制失败，请改用保存图片。");
+          }}><Copy size={18} /></IconButton>
+        )}
+        <IconButton label={gstate.locale?.listAction.downloadOne ?? "Download"} disabled={!completed} onClick={() => { if (item.compress?.blob) createDownload(homeState.getOutputNames().get(item.key) ?? item.name, item.compress.blob); }}><Download size={18} /></IconButton>
         <IconButton label={gstate.locale?.listAction.removeOne ?? "Remove"} danger onClick={() => homeState.remove(item.key)}><Trash2 size={18} /></IconButton>
       </div>
       {item.processError && (() => {
@@ -159,7 +169,7 @@ const ListControls = observer(() => {
     <div className={style.listControls}>
       <div className={style.chips}>
         {filters.map((item) =>
-          item.key === "all" || item.count > 0 ? (
+          item.key === "all" || item.key === homeState.filter || item.count > 0 ? (
             <button
               key={item.key}
               type="button"
@@ -195,6 +205,7 @@ export const LeftContent = observer(() => {
   const fileRef = useRef<HTMLInputElement>(null);
   const progressRef = useRef<HTMLElement>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [smallerOnly, setSmallerOnly] = useState(false);
   const [zipPercent, setZipPercent] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(32);
   const visibleItems = homeState.getVisibleItems();
@@ -232,23 +243,29 @@ export const LeftContent = observer(() => {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const plan = downloadPlan(homeState.list.values(), outputNames);
+  const canFilter = plan.all.length > plan.smaller.length;
+  const files = smallerOnly && canFilter ? plan.smaller : plan.all;
+
   const downloadAll = async () => {
-    // 几百张图打包要几十秒，不能只给一个转圈：JSZip 自带进度回调，用上
+    if (!files.length || zipPercent !== null || disabled) return;
+    if (files.length === 1) {
+      createDownload(files[0].name, files[0].blob);
+      return;
+    }
     setZipPercent(0);
     try {
       const jszip = await import("jszip");
       const zip = new jszip.default();
-      // 和列表里显示的、单张下载拿到的是同一套名字
-      const names = homeState.getOutputNames();
-      for (const info of homeState.list.values()) {
-        if (!info.compress?.blob) continue;
-        zip.file(names.get(info.key) ?? info.name, info.compress.blob);
-      }
+      for (const file of files) zip.file(file.name, file.blob);
+      // 图片已经编码，打包时直接存储，避免在主线程逐张重复压缩。
       const archive = await zip.generateAsync(
-        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } },
+        { type: "blob", compression: "STORE" },
         (metadata) => setZipPercent(Math.round(metadata.percent)),
       );
       createDownload("az-im.zip", archive);
+    } catch {
+      setToast("打包失败，请分批保存或单独下载图片。");
     } finally {
       setZipPercent(null);
     }
@@ -267,24 +284,7 @@ export const LeftContent = observer(() => {
             <FileSignature size={18} />
             {gstate.locale?.listAction.rename}
           </button>
-          {typeof window.showDirectoryPicker === "function" && (
-            <button
-              type="button"
-              className="button"
-              disabled={disabled}
-              onClick={async () => {
-                try {
-                  const handle = await window.showDirectoryPicker();
-                  createImageList(await getFilesFromHandle(handle));
-                } catch {
-                  // User cancelled the directory picker — no-op.
-                }
-              }}
-            >
-              <FolderPlus size={18} />
-              {gstate.locale?.listAction.addFolder}
-            </button>
-          )}
+          <FolderButton disabled={disabled} />
         </div>
         <div>
           {/* 处理中给一条出路：以前这里全是禁用态，想反悔只能刷新整页 */}
@@ -296,16 +296,22 @@ export const LeftContent = observer(() => {
           <IconButton label={gstate.locale?.listAction.reCompress ?? "Recompress"} disabled={disabled} onClick={() => homeState.reCompress()}><RefreshCw size={18} /></IconButton>
           {/* 清空不跟着禁用：先把还在跑的任务停掉，再清列表 */}
           <IconButton label={gstate.locale?.listAction.clear ?? "Clear"} danger onClick={() => { stopAllTasks(false); homeState.clear(); }}><Trash2 size={18} /></IconButton>
-          <button type="button" className="button buttonAccent" disabled={disabled || zipPercent !== null} onClick={downloadAll}>
+          <button type="button" className="button buttonAccent" disabled={disabled || !files.length || zipPercent !== null} onClick={downloadAll}>
             <Download size={18} />
             {zipPercent === null
-              ? gstate.locale?.listAction.downloadAll
+              ? !files.length ? "保存" : files.length === 1 ? "保存图片" : `打包保存 (${files.length})`
               : sprintf(gstate.locale?.listAction.packing ?? "", zipPercent)}
           </button>
         </div>
         <ImageInput ref={fileRef} />
       </div>
-      <ListControls />
+      {canFilter && (plan.all.length > 1 || smallerOnly) && !disabled && (
+        <label className={style.exportChoice}>
+          <input type="checkbox" checked={smallerOnly} disabled={zipPercent !== null} onChange={event => setSmallerOnly(event.target.checked)} />
+          仅保存体积变小的图片（{plan.smaller.length} / {plan.all.length}）
+        </label>
+      )}
+      {(homeState.list.size > 1 || homeState.filter !== "all") && <ListControls />}
       <div className={style.list}>
         {visibleItems.length === 0 ? (
           <p className={style.emptyList}>{gstate.locale?.listFilter.empty}</p>

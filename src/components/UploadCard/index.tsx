@@ -1,51 +1,27 @@
-import style from "./index.module.scss";
 import { useRef } from "react";
-import classNames from "classnames";
 import { observer } from "mobx-react-lite";
-import { gstate } from "@/global";
+import { ImagePlus } from "lucide-react";
 import { ImageInput } from "../ImageInput";
-import { sprintf } from "sprintf-js";
+import { PhotoStack } from "../PhotoStack";
 import { Mimes } from "@/mimes";
-import { Images, LockKeyhole } from "lucide-react";
+import { FolderButton } from "../FolderButton";
+import style from "./index.module.scss";
 
-/**
- * 空列表时的引导卡片。
- *
- * 拖拽本身由整页的监听接管（见 views/home），这里只负责点击选图和高亮，
- * 免得「有没有图」决定了「能不能拖进来」。
- */
 export const UploadCard = observer(({ dragActive }: { dragActive?: boolean }) => {
   const fileRef = useRef<HTMLInputElement>(null);
-
   return (
-    <div className={classNames(style.container, dragActive && style.active)}>
-      <div className={style.inner}>
-        <div className={style.uploadIcon}>
-          <Images aria-hidden="true" />
-        </div>
-        <strong>{gstate.locale?.uploadCard.title}</strong>
-        <p>
-          {sprintf(
-            gstate.locale?.uploadCard.subTitle ?? "",
-            Object.keys(Mimes)
-              .map((item) => item.toUpperCase())
-              .join("/"),
-          )}
-        </p>
-        <div className={style.pasteHint}>
-          <LockKeyhole size={16} aria-hidden="true" />
-          <span>{gstate.locale?.uploadCard.pasteHint}</span>
-        </div>
-      </div>
+    <div className={style.container} data-active={dragActive}>
       <ImageInput ref={fileRef} />
-      <button
-        type="button"
-        className={style.mask}
-        aria-label={gstate.locale?.uploadCard.title}
-        onClick={() => {
-          fileRef.current?.click();
-        }}
-      />
+      <PhotoStack mode="compress" />
+      <strong>{dragActive ? "松开即可处理" : "把图片或文件夹拖到这里"}</strong>
+      <p>{Object.keys(Mimes).map((s) => s.toUpperCase()).join(" · ")}</p>
+      <div className={style.actions}>
+        <button className="button buttonPrimary" type="button" onClick={() => fileRef.current?.click()}>
+          <ImagePlus size={19} />选择图片
+        </button>
+        <FolderButton />
+      </div>
+      <span className={style.hint}>也可以直接粘贴图片 <kbd>Ctrl / ⌘</kbd> + <kbd>V</kbd></span>
     </div>
   );
 });

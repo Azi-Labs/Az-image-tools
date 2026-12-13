@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { observer } from "mobx-react-lite";
-import { Moon, Sun } from "lucide-react";
+import { Moon, Sun, Minimize2, ScanLine, ZoomIn, Eraser } from "lucide-react";
 import style from "./index.module.scss";
 import { Logo } from "@/components/Logo";
 import { NavAvatar } from "@/components/NavAvatar";
@@ -41,45 +41,13 @@ const ThemeToggle = () => {
   );
 };
 
-// 与主站同款的状态徽标：每 8 秒淡出换脸再淡入
-const FACES = ["😊", "😆", "🤪", "😎", "🥱", "🤯", "🥳", "😤", "🫠", "😇", "🤠", "😪"];
-
-const NavStatus = () => {
-  const [index, setIndex] = useState(0);
-  const [dim, setDim] = useState(false);
-  const swap = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => {
-      setDim(true);
-      // 等淡出走完再换字，否则会看到换脸的中间态
-      swap.current = window.setTimeout(() => {
-        setIndex((i) => (i + 1) % FACES.length);
-        setDim(false);
-      }, 420);
-    }, 8000);
-    return () => {
-      window.clearInterval(timer);
-      if (swap.current !== null) window.clearTimeout(swap.current);
-    };
-  }, []);
-
-  return (
-    <span className={style.navStatus}>
-      <em className={dim ? `${style.navEmo} ${style.navEmoDim}` : style.navEmo}>{FACES[index]}</em>
-      Keep Smile ~
-    </span>
-  );
-};
-
 // 站内工具导航：全是本站工具页，走 next/link 才有客户端切换和预取。
 // 回主站的入口放在页脚，不占导航胶囊的位置
 export const navItems = [
-  { key: "compress", label: "图片压缩", href: "/" },
-  { key: "matting", label: "背景移除", href: "/matting/" },
-  { key: "upscale", label: "图片放大", href: "/upscale/" },
-  { key: "inpaint", label: "去水印", href: "/inpaint/" },
+  { key: "compress", icon: Minimize2, label: "图片压缩", href: "/" },
+  { key: "matting", icon: ScanLine, label: "背景移除", href: "/matting/" },
+  { key: "upscale", icon: ZoomIn, label: "图片放大", href: "/upscale/" },
+  { key: "inpaint", icon: Eraser, label: "去水印", href: "/inpaint/" },
 ];
 
 type SiteHeaderProps = {
@@ -107,12 +75,11 @@ export const SiteHeader = observer(({ active }: SiteHeaderProps) => {
             className={item.key === active ? style.active : ""}
             aria-current={item.key === active ? "page" : undefined}
           >
-            {item.label}
+            <item.icon size={16} aria-hidden="true" />{item.label}
           </Link>
         ))}
       </nav>
       <div className={style.navSide}>
-        <NavStatus />
         <ThemeToggle />
         <NavAvatar />
       </div>

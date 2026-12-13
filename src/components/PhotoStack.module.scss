@@ -1,0 +1,39 @@
+.scene {
+  --sky: #ed7f95; --ridge: #c66c86; --lake: #763c70; --forest: #3c254e;
+  &[data-tool="matting"] { --sky: #5dcab9; --ridge: #62978d; --lake: #22685b; --forest: #123d39; }
+  &[data-tool="upscale"] { --sky: #a08bf1; --ridge: #9371c9; --lake: #493b8c; --forest: #282554; }
+  &[data-tool="inpaint"] { --sky: #fc945c; --ridge: #da685b; --lake: #923a36; --forest: #542438; }
+  display: block;
+  width: clamp(140px, 24svh, 222px);
+  margin: 25px auto 36px;
+  aspect-ratio: 1.43;
+  perspective: 850px;
+  pointer-events: none;
+}
+.stack, .print, .back, .mid {
+  display: block; position: absolute; inset: 0;
+  border-radius: 10% / 14%;
+}
+.stack { position: relative; height: 100%; transform: rotateX(10deg) rotateY(-13deg) rotateZ(-5deg); transform-style: preserve-3d; }
+.back, .mid, .print, .badge {
+  box-shadow: inset 0 1px 2px #fff9, 0 3px 0 var(--ridge), 0 16px 26px -10px color-mix(in srgb, var(--forest) 43%, transparent);
+}
+.back { background: var(--lake); transform: translate3d(9%,-17%,-44px) rotateZ(17deg); }
+.mid { background: linear-gradient(165deg,var(--sky),var(--ridge)); transform: translate3d(4%,-8%,-22px) rotateZ(8deg); }
+.print { background: linear-gradient(130deg,#fff,#ffe9d7); padding: 3%; }
+.print svg { border-radius: 7% / 10%; width: 100%; height: 100%; display: block; }
+.badge {
+  position: absolute; right: -7%; bottom: -6%; width: 26%; aspect-ratio: 1;
+  display: grid; place-items: center; transform: translateZ(26px) rotateZ(11deg);
+  border-radius: 28%; color: white; background: linear-gradient(150deg,var(--lake),var(--forest));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stack { animation: drift 8s ease-in-out infinite alternate; }
+  .back, .mid { transition: transform .58s var(--ease); }
+  :global(:hover) > .scene {
+    .back { transform: translate3d(13%,-19%,-55px) rotateZ(23deg); }
+    .mid { transform: translate3d(6%,-10%,-24px) rotateZ(12deg); }
+  }
+}
+@keyframes drift { to { transform: translateY(-6px) rotateX(-4deg) rotateY(6deg) rotateZ(-3deg); } }
+@media(max-width:620px) { .scene { width:150px; margin-bottom:26px; } }
