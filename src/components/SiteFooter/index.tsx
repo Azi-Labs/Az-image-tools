@@ -17,7 +17,7 @@ export const SiteFooter = observer(() => {
             <Link key={item.key} href={item.href}>{item.label}</Link>
           ))}
           <a href="https://azi36.com">主站</a>
-          <a href="https://github.com/Azi36/Az-image-tools" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/Azi-Labs/Az-image-tools" target="_blank" rel="noreferrer">GitHub</a>
         </div>
       </div>
       <div className={style.footerMeta}>

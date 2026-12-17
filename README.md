@@ -2,7 +2,7 @@
 
 Azi36 的在线批量图片压缩工具。压缩、转换、缩放、裁剪，全部在浏览器本地完成，图片不经过任何服务器。
 
-线上地址：https://im.azi36.com （主站：https://azi36.com） · 仓库：https://github.com/Azi36/Az-image-tools
+线上地址：https://im.azi36.com （主站：https://azi36.com） · 仓库：https://github.com/Azi-Labs/Az-image-tools
 
 ## 特性
 
