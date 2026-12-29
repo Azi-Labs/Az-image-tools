@@ -51,6 +51,11 @@
   .mobileOptions { padding: 0 9px; }
 }
 
+@media (min-width: 600px) and (max-width: 980px) and (max-height: 500px) {
+  .hero { padding-top: 8px; }
+  .workbench[data-has-images="false"] { height: auto; min-height: 280px; }
+}
+
 /* 全局一次性提示：忽略了哪些文件、已停止之类，样式对齐列表里的 toast */
 .notice {
   position: fixed;

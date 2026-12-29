@@ -243,6 +243,21 @@
   }
 }
 
+@media (min-width: 600px) and (max-width: 980px) and (max-height: 500px) {
+  .container {
+    padding: 14px 22px;
+    &::before { background: linear-gradient(90deg, #111746bd, #15194d55 58%, transparent); }
+  }
+  .intro {
+    margin-top: 16px;
+    h1 { font-size: 30px; }
+    p { margin: 6px 0 12px; font-size: 14px; }
+  }
+  .actions button { min-height: 44px; padding-inline: 18px; }
+  .bottom { margin-top: 14px; padding-top: 8px; }
+  .motion { bottom: 14px; }
+}
+
 @media(max-width: 360px) {
   .container { padding-inline: 14px; }
   .top span { padding: 7px; font-size: 11px; }
