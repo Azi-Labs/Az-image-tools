@@ -20,7 +20,6 @@
     flex-direction: column;
     justify-content: center;
     padding: 0 96px;
-    /* Az-im 站标同款渐变，和主站蓝紫系一脉相承 */
     background: linear-gradient(118deg, #017d85 0%, #007e78 46%, #00806a 100%);
     color: #fff;
     font-family: "Segoe UI", -apple-system, "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -47,6 +46,7 @@
   .mark { margin-bottom: 40px; margin-left: -2px; }
 
   .wordmark {
+    font-family: system-ui, sans-serif;
     font-size: 122px;
     font-weight: 800;
     letter-spacing: -.035em;
@@ -78,14 +78,7 @@
   <div class="dots"></div>
 
   <div class="content">
-    <!-- 站标：山峦 + 小太阳，取自 public/favicon.svg -->
-    <svg class="mark" width="166" height="113" viewBox="4 10 39 26.5" fill="none">
-      <path d="M6.5 34l7-9.5 7 9.5" fill="none" stroke="white" stroke-width="5"
-            stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M20.5 34 30.5 15l10 19" fill="none" stroke="white" stroke-width="5"
-            stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="12.5" cy="13.5" r="3.4" fill="#ffb02e"/>
-    </svg>
+    <img class="mark" src="../../public/favicon.svg" width="113" height="113" alt="">
 
     <div class="wordmark">Az-im</div>
     <div class="tagline">把图片变轻一点。</div>
