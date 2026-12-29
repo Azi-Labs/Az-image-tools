@@ -8,7 +8,7 @@ interface LogoProps {
   compact?: boolean;
 }
 
-export const Logo = observer(({ iconSize = 26, title = "Az-im", compact = false }: LogoProps) => {
+export const Logo = observer(({ iconSize = 36, title = "Az-im", compact = false }: LogoProps) => {
   return (
     <div className={style.container} aria-label={title}>
       <img
@@ -20,7 +20,7 @@ export const Logo = observer(({ iconSize = 26, title = "Az-im", compact = false 
         draggable={false}
       />
       <span className={compact ? `${style.wordmark} ${style.compact}` : style.wordmark}>
-        Az<b>im</b>
+        Az<b>-im</b>
       </span>
     </div>
   );

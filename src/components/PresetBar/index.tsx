@@ -95,6 +95,17 @@ export const PresetBar = observer(() => {
 
       <div className={style.pickRow}>
         <Select
+          contentProps={{
+            className: style.menu,
+            // 手机端先收起预设，保留外层设置面板与焦点返回位置。
+            onEscapeKeyDown: (event) => event.stopPropagation(),
+            // 离场时再次点触发器，避免被 Radix 当作外部点击关掉刚打开的菜单。
+            onPointerDownOutside: (event) => {
+              if (event.target instanceof Element && event.target.closest(`.${style.pickRow} [role="combobox"]`)) {
+                event.preventDefault();
+              }
+            },
+          }}
           value={active?.id}
           options={presets.map((preset) => ({ value: preset.id, label: presetName(preset) }))}
           /* 参数被手动改过就不属于任何预设，占位符如实说是「自定义」 */

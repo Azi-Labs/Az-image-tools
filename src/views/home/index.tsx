@@ -15,15 +15,9 @@ import { homeState } from "@/states/home";
 import { createImageList, stopAllTasks, useWorkerHandler } from "@/engines/transform";
 import { getFilesFromClipboard, hasImageInClipboard } from "@/functions";
 import { useFilesDrop } from "@/hooks";
+import { ToolGuide } from "./ToolGuide";
 import { LeftContent } from "./LeftContent";
 import { RightOption } from "./RightOption";
-
-// 工具站不做营销，介绍引流是主站的事。这里只有工具本身。
-const copy = {
-  eyebrow: "图片仅在本机处理",
-  title: "批量压缩",
-  summary: "压缩、裁剪、缩放或转换格式。选择图片后自动处理。",
-};
 
 const Home = observer(() => {
   useWorkerHandler();
@@ -100,24 +94,42 @@ const Home = observer(() => {
     void createImageList(files);
   };
 
+  const settingsButton = (
+    <button
+      type="button"
+      aria-expanded={homeState.showOption}
+      aria-controls="image-options"
+      className={style.mobileOptions}
+      onClick={() => { homeState.showOption = true; }}
+    >
+      <SlidersHorizontal size={16} />压缩设置
+    </button>
+  );
+
   return (
     <div className={style.page} id="top">
       <SiteHeader active="compress" />
 
-      <main>
-        <section className={style.hero}>
+      <main className={style.hero}>
+        {hasImages && (
           <div className={style.heroCopy}>
-            <span className={style.eyebrow}><ShieldCheck size={16} />{copy.eyebrow}</span>
-            <h1>{copy.title}</h1>
-            <p>{copy.summary}</p>
-            <button type="button" aria-expanded={homeState.showOption} aria-controls="image-options" className={style.mobileOptions} onClick={() => { homeState.showOption = true; }}>
-              <SlidersHorizontal size={17} />压缩设置
-            </button>
+            <h1>批量压缩图片</h1>
+            <p>点击缩略图对比原图，调整后点「应用选项」。</p>
+            <span className={style.eyebrow}><ShieldCheck size={16} />本机处理，图片不上传</span>
+            {settingsButton}
           </div>
-          <div className={style.workspace}>
-            <div className={style.workbench}>{homeState.list.size === 0 ? <UploadCard dragActive={dragging} /> : <LeftContent />}<RightOption /></div>
+        )}
+        <div className={style.workspace}>
+          <div className={style.workbench} data-has-images={hasImages}>
+            {hasImages ? (
+              <LeftContent />
+            ) : (
+              <UploadCard dragActive={dragging}>{settingsButton}</UploadCard>
+            )}
+            <RightOption />
           </div>
-        </section>
+        </div>
+        <ToolGuide />
       </main>
 
       <SiteFooter />

@@ -14,6 +14,7 @@ type SelectProps = {
   placeholder?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  contentProps?: Pick<SelectPrimitive.SelectContentProps, "className" | "onEscapeKeyDown" | "onPointerDownOutside">;
   compact?: boolean;
   onChange: (value: string) => void;
   onClear?: () => void;
@@ -25,6 +26,7 @@ export function Select({
   placeholder,
   disabled,
   ariaLabel,
+  contentProps,
   compact,
   onChange,
   onClear,
@@ -51,7 +53,8 @@ export function Select({
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>
           <SelectPrimitive.Content
-            className={style.content}
+            {...contentProps}
+            className={classNames(style.content, contentProps?.className)}
             position="popper"
             sideOffset={6}
             collisionPadding={12}

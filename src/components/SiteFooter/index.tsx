@@ -22,11 +22,10 @@ export const SiteFooter = observer(() => {
       </div>
       <div className={style.footerMeta}>
         <span>
-          © 2026 <a href="https://azi36.com">Azi36</a> · No Rights Reserved.
+          © 2026 <a href="https://azi36.com">Azi36</a> · <a href="https://github.com/Azi-Labs/Az-image-tools/blob/main/LICENSE">LICENSE</a>
         </span>
         <a href="#top">回到顶部 ↑</a>
       </div>
-      <div className={style.footerGhost} aria-hidden="true">AZ-IM</div>
     </footer>
   );
 });
